@@ -33,9 +33,9 @@ select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(
 .blk{display:flex;flex-direction:column;gap:4px;align-items:center;max-width:100%}
 .blk .nm{font:13px "Geist Mono",monospace;color:var(--mute);align-self:flex-start}
 .scroll{overflow-x:auto;max-width:100%;padding:2px 2px 6px}
-.row{display:flex;gap:6px;width:max-content;margin:0 auto}
-.cell{--w:clamp(34px,6.5vw,54px);width:var(--w);height:var(--w);border-radius:9px;display:flex;align-items:center;justify-content:center;font:500 clamp(13px,2.4vw,19px) "Geist Mono",monospace;border:1.5px solid var(--line);background:var(--bg);transition:background .25s,color .25s,opacity .25s,transform .25s;overflow:hidden;white-space:nowrap;padding:0 2px}
-.sm .cell{--w:32px;font-size:13px;border-radius:7px}
+.row{--w:clamp(34px,6.5vw,54px);display:flex;gap:6px;width:max-content;margin:0 auto}
+.cell{width:var(--w,54px);height:var(--w,54px);border-radius:9px;display:flex;align-items:center;justify-content:center;font:500 clamp(13px,2.4vw,19px) "Geist Mono",monospace;border:1.5px solid var(--line);background:var(--bg);transition:background .25s,color .25s,opacity .25s,transform .25s;overflow:hidden;white-space:nowrap;padding:0 2px}
+.sm{--w:32px}.sm .row{--w:32px}.sm .cell{font-size:13px;border-radius:7px}
 .cell.keep{background:var(--keep);color:var(--keepink);border-color:var(--keep)}
 .cell.zero{background:var(--zero)}
 .cell.win{border-color:var(--acc);background:var(--accbg)}
@@ -49,7 +49,7 @@ select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(
 .idx{width:var(--w,54px);text-align:center;font:11px "Geist Mono",monospace;color:var(--mute)}
 .arrow{align-self:center;color:var(--mute);font-size:13px}
 .grid{display:grid;gap:4px;width:max-content;margin:0 auto}
-.grid .cell{--w:clamp(28px,5.5vw,44px)}
+.grid{--w:clamp(28px,5.5vw,44px)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .chip{font:13px "Geist Mono",monospace;padding:4px 10px;border-radius:8px;background:var(--bg);color:var(--mute);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .chip b{color:var(--ink);font-weight:500}
@@ -88,6 +88,9 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-o
 @media(prefers-reduced-motion:reduce){.cell{transition:none;animation:none}}
 /* 嵌入模式（?embed）：放进 Notion 的嵌入块，去掉大标题和说明，留题目、动画、控制条 */
 .embed .top,.embed .note{display:none}.embed .band{padding:10px 14px 14px}.embed .probs{padding-top:0}
+.embed .stage{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}.embed .panel{padding:14px}.embed .viz{min-height:300px}
+.embed #code{max-height:380px;overflow:auto;font-size:12.5px}.embed .cl{padding:0 6px}.embed .captxt{font-size:17px}.embed .cap{min-height:64px;margin-top:12px}
+.embed .ctl button{min-height:38px;padding:6px 12px}.embed .ctl select{min-height:38px}
 /* 录制模式（?rec）：录 Notion 用的视频，1440×810 逻辑像素 → 1920×1080 */
 .rec body{height:100vh;overflow:hidden}
 .rec .band{max-width:none;height:100vh;padding:18px 32px 14px;display:flex;flex-direction:column}
@@ -138,7 +141,7 @@ const $=id=>document.getElementById(id);
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TAGS={hook:'悬念',norm:'讲解',key:'重点',trap:'易错',ff:'快进'};
 const REC=/[?&]rec\b/.test(location.search);if(REC){document.documentElement.classList.add('rec');document.documentElement.dataset.theme='light'}
-if(/[?&]embed\b/.test(location.search))document.documentElement.classList.add('embed');
+const EMBED=/[?&]embed\b/.test(location.search);if(EMBED)document.documentElement.classList.add('embed');
 let AU=null,IDX=[],cache={},R=null,ri=0,pi=0,si=0,V=[],playing=false,timer=null,voices=[],ghostOrder=null;
 const slug=t=>t.split('.')[0].replace(/\s+/g,'').toLowerCase();
 async function boot(){
@@ -272,9 +275,9 @@ function draw(){const P=prob();if(!P||!V.length)return;const s=V[si];
  $('tag').className='tag t-'+s.tag;$('tag').textContent=TAGS[s.tag];
  $('cap').className='captxt'+(s.tag==='ff'?' ff':'');$('cap').textContent=s.cap||`执行第 ${s.line} 行`;
  $('tl').innerHTML=V.map((x,k)=>`<button data-k="${k}" class="${x.tag==='key'?'k n':x.tag==='trap'?'t n':x.tag==='ff'?'':'n'} ${k===si?'cur':''}" aria-label="第 ${k+1} 步"></button>`).join('');
- $('pos').textContent=`${si+1} / ${V.length}`;if(REC)recScroll()}
-function recScroll(){const pre=$('code'),on=pre.querySelector('.on,.onbad');if(!on){pre.scrollTop=0;return}
- const y=on.getBoundingClientRect().top-pre.getBoundingClientRect().top+pre.scrollTop;pre.scrollTop=Math.max(0,y-pre.clientHeight/2+on.offsetHeight/2)
+ $('pos').textContent=`${si+1} / ${V.length}`;if(REC||EMBED){recScroll();if(EMBED)requestAnimationFrame(()=>requestAnimationFrame(recScroll))}}
+function recScroll(){const pre=$('code'),on=pre.querySelector('.on,.onbad');if(!on)pre.scrollTop=0;
+ else{const y=on.getBoundingClientRect().top-pre.getBoundingClientRect().top+pre.scrollTop;pre.scrollTop=Math.max(0,y-pre.clientHeight/2+on.offsetHeight/2)}
  /* 数组超宽：把指针/刚改的格子滚进画面（视频里没法手动拖） */
  /* 一行放不下：先整体缩格子（不小于 24px），还放不下再滚 */
  for(const sc of $('viz').querySelectorAll('.scroll')){if(sc.scrollWidth<=sc.clientWidth+4)continue;const c0=sc.querySelector('.cell');if(!c0)continue;
@@ -312,6 +315,7 @@ $('next').addEventListener('click',()=>{stop();go(1)});
 $('skip').addEventListener('click',()=>{stop();let k=si+1;while(k<V.length-1&&V[k].tag==='ff')k++;si=Math.min(k,V.length-1);draw()});
 document.addEventListener('keydown',e=>{if(e.target.closest('select'))return;if(e.key==='ArrowRight'){stop();go(1)}else if(e.key==='ArrowLeft'){stop();go(-1)}else if(e.key===' '){e.preventDefault();$('play').click()}});
 const BOOT=boot();
+if(EMBED){const rd=()=>{try{window.__sl=[];draw()}catch(e){}};addEventListener('resize',rd);document.fonts&&document.fonts.ready.then(rd)}
 /* 录制脚本用：打开某段某题、列出每一帧、跳到第 i 帧 */
 window.__rec={ready:BOOT,
  async open(n,t){window.__sl=[];const k=IDX.findIndex(r=>r.n===n);await openR(k,Math.max(0,IDX[k].problems.findIndex(p=>p.title===t)),false);stop()},
