@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>labuladong</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500&display=swap">
+<style>
+/* VOICE: 给朋友讲题，像坐在旁边陪着单步调试
+   IDEA: 一台调试器：上面是内存（数组、链表、树、表格），下面是正在执行的那一行
+   PICTURE: 大号内存视图，随真实执行一步一步动
+   COLOUR and TYPE: 精密仪器卡：铝灰底、黑字、橙色指针；易错用红色；Geist + Noto Sans SC
+   LAYOUT: 范围与题目导航 -> 题面 -> 舞台（内存在上，宽屏代码在右）-> 字幕 -> 时间轴 -> 控制 */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f6f6f7,#1c1d20);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5d6067,#9a9ca3);--line:light-dark(#cfd1d5,#2e3035);--acc:#ff4f00;--accbg:light-dark(#ffe3d6,#3a1d10);--bad:light-dark(#c4261d,#ff6b5f);--badbg:light-dark(#fde4e2,#3b1615);--keep:light-dark(#111214,#ececee);--keepink:light-dark(#f6f6f7,#141517);--zero:light-dark(#d9dbdf,#2a2c31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,"Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:500;letter-spacing:-.02em}
+.top{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;justify-content:space-between}
+.sub{color:var(--mute);margin:8px 0 0;font-size:15px}
+select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;max-width:100%}
+.probs{display:flex;gap:8px;overflow-x:auto;padding:14px 0 4px;scroll-snap-type:x mandatory}
+.probs button{flex:none;scroll-snap-align:start;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.probs button[aria-current=true]{border-color:var(--ink);background:var(--ink);color:var(--keepink)}
+.probs button:disabled{opacity:.45;cursor:default}
+.stmt{margin:14px 0 0;font-size:15px;color:var(--mute)}.stmt b{color:var(--ink);font-weight:500}
+.stage{display:grid;gap:16px;margin-top:14px}
+@media(min-width:900px){.stage{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;overflow:hidden}
+.ptitle{font-size:14px;color:var(--mute);margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.viz{min-height:240px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.blk{display:flex;flex-direction:column;gap:4px;align-items:center;max-width:100%}
+.blk .nm{font:13px "Geist Mono",monospace;color:var(--mute);align-self:flex-start}
+.scroll{overflow-x:auto;max-width:100%;padding:2px 2px 6px}
+.row{display:flex;gap:6px;width:max-content;margin:0 auto}
+.cell{--w:clamp(34px,6.5vw,54px);width:var(--w);height:var(--w);border-radius:9px;display:flex;align-items:center;justify-content:center;font:500 clamp(13px,2.4vw,19px) "Geist Mono",monospace;border:1.5px solid var(--line);background:var(--bg);transition:background .25s,color .25s,opacity .25s,transform .25s;overflow:hidden;white-space:nowrap;padding:0 2px}
+.sm .cell{--w:32px;font-size:13px;border-radius:7px}
+.cell.keep{background:var(--keep);color:var(--keepink);border-color:var(--keep)}
+.cell.zero{background:var(--zero)}
+.cell.win{border-color:var(--acc);background:var(--accbg)}
+.cell.dim{opacity:.28}
+.cell.hot{border-color:var(--acc);box-shadow:0 0 0 3px var(--accbg)}
+.cell.chg{animation:pop .45s}
+.cell.ghost{opacity:.25;transform:translateY(12px) scale(.85);text-decoration:line-through}
+.cell.past{border-style:dashed;background:transparent}
+@keyframes pop{0%{transform:scale(1.18)}100%{transform:none}}
+.plab{width:var(--w,54px);text-align:center;font:500 12px "Geist Mono",monospace;color:var(--acc);min-height:17px;white-space:nowrap;overflow:visible}
+.idx{width:var(--w,54px);text-align:center;font:11px "Geist Mono",monospace;color:var(--mute)}
+.arrow{align-self:center;color:var(--mute);font-size:13px}
+.grid{display:grid;gap:4px;width:max-content;margin:0 auto}
+.grid .cell{--w:clamp(28px,5.5vw,44px)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.chip{font:13px "Geist Mono",monospace;padding:4px 10px;border-radius:8px;background:var(--bg);color:var(--mute);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.chip b{color:var(--ink);font-weight:500}
+.chip.ret{background:var(--accbg);color:var(--acc)}
+.stack{display:flex;gap:4px;flex-wrap:wrap;font:12px "Geist Mono",monospace;color:var(--mute);justify-content:center}
+.stack span{padding:2px 8px;border-radius:6px;border:1px solid var(--line)}
+.stack span:last-child{border-color:var(--acc);color:var(--acc)}
+svg.tree{display:block;margin:0 auto;max-width:100%;height:auto}
+svg.tree text{font:500 14px "Geist Mono",monospace}
+pre{margin:0;overflow-x:auto;font:13.5px/1.75 "Geist Mono",monospace}
+.cl{display:block;padding:0 10px;border-left:3px solid transparent;white-space:pre}
+.cl.on{background:var(--accbg);border-left-color:var(--acc)}
+.cl.onbad{background:var(--badbg);border-left-color:var(--bad)}
+.ln{color:var(--mute);display:inline-block;width:2.2em;user-select:none}
+.mine{font-size:12px;color:var(--acc)}
+.cap{display:flex;gap:12px;align-items:flex-start;margin-top:16px;min-height:84px}
+.tag{flex:none;font-size:13px;padding:3px 10px;border-radius:8px;font-weight:500}
+.t-hook{background:var(--zero);color:var(--mute)}.t-norm{background:var(--bg);color:var(--mute);border:1px solid var(--line)}
+.t-key{background:var(--accbg);color:var(--acc)}.t-trap{background:var(--badbg);color:var(--bad)}.t-ff{background:transparent;color:var(--mute);border:1px dashed var(--line)}
+.captxt{font-size:clamp(17px,2vw,20px);line-height:1.6}.captxt.ff{color:var(--mute);font-size:15px}
+.tl{display:flex;gap:2px;margin:14px 0 10px}
+.tl button{flex:1;height:10px;border:0;border-radius:2px;background:var(--line);cursor:pointer;padding:0;opacity:.55}
+.tl button.n{opacity:1}.tl button.k{background:var(--acc)}.tl button.t{background:var(--bad)}
+.tl button.cur{outline:2px solid var(--ink);outline-offset:1px;opacity:1}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ctl button{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.ctl button.pri{background:var(--ink);color:var(--keepink);border-color:var(--ink)}
+.ctl label{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);min-height:44px}
+.ctl input{width:18px;height:18px;accent-color:var(--acc)}
+.pos{margin-left:auto;font:13px "Geist Mono",monospace;color:var(--mute)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.note{color:var(--mute);font-size:13px;margin-top:22px}
+.empty{padding:60px 0;text-align:center;color:var(--mute)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--mute)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+@media(prefers-reduced-motion:reduce){.cell{transition:none;animation:none}}
+/* 嵌入模式（?embed）：放进 Notion 的嵌入块，去掉大标题和说明，留题目、动画、控制条 */
+.embed .top,.embed .note{display:none}.embed .band{padding:10px 14px 14px}.embed .probs{padding-top:0}
+/* 录制模式（?rec）：录 Notion 用的视频，1440×810 逻辑像素 → 1920×1080 */
+.rec body{height:100vh;overflow:hidden}
+.rec .band{max-width:none;height:100vh;padding:18px 32px 14px;display:flex;flex-direction:column}
+.rec .top,.rec .ctl,.rec .note{display:none}
+.rec .probs{padding:0 0 2px;overflow:hidden}.rec .probs button{min-height:34px;padding:4px 12px;font-size:14px}
+.rec .stmt{margin:8px 0 0;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rec #main{flex:1;min-height:0;display:flex;flex-direction:column}
+.rec .stage{flex:1;min-height:0;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);margin-top:10px}
+.rec .panel{display:flex;flex-direction:column;min-height:0}
+.rec .viz{flex:1;min-height:0}
+.rec #code{flex:1;min-height:0;overflow:hidden;font-size:15px}
+.rec .cap{min-height:78px;margin-top:12px}.rec .captxt{font-size:24px;line-height:1.5}.rec .captxt.ff{font-size:18px}.rec .tag{font-size:15px}
+.rec .tl{margin:8px 0 0}
+.rec .cell{transition:none}.rec .cell.chg{animation:none;transform:scale(1.1)}
+.rec ::-webkit-scrollbar{display:none}
+</style>
+</head>
+<body>
+<main class="band">
+<div class="top">
+<div><h1>labuladong</h1><p class="sub">441 题，72 段。先看内存怎么动，再看是哪一行让它动；每题最后故意跑一遍写错的版本。</p></div>
+<select id="rsel" aria-label="选择范围"></select>
+</div>
+<nav class="probs" id="probs" aria-label="题目"></nav>
+<p class="stmt" id="stmt"></p>
+<div id="main">
+<section class="stage">
+<div class="panel"><p class="ptitle" id="vt">内存</p><div class="viz" id="viz"></div></div>
+<div class="panel"><p class="ptitle" id="ct">代码</p><pre id="code"></pre></div>
+</section>
+<div class="cap" aria-live="polite"><span class="tag" id="tag"></span><span class="captxt" id="cap"></span></div>
+<div class="tl" id="tl"></div>
+<div class="ctl">
+<button id="prev">← 上一步</button>
+<button id="play" class="pri">▶ 播放</button>
+<button id="next">下一步 →</button>
+<button id="skip" title="跳到下一句讲解">跳到下一句</button>
+<label><input type="checkbox" id="voice" checked> 朗读</label>
+<select id="spd" aria-label="语速"><option value="1">1.0x</option><option value="1.25">1.25x</option><option value="1.5" selected>1.5x</option><option value="1.75">1.75x</option><option value="2">2.0x</option></select>
+<span class="pos" id="pos"></span>
+</div>
+</div>
+<p class="note">动画里的每一步都是把代码真跑一遍录下来的。橙色是重点，红色是易错，灰色的细格是没讲解、直接快进的步骤。朗读是你自己的声音（CosyVoice 克隆，重点句会停顿、放慢、加重），默认 1.5 倍速；还没配好音的段落暂时用浏览器自带语音。键盘 ← → 单步，空格播放。</p>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TAGS={hook:'悬念',norm:'讲解',key:'重点',trap:'易错',ff:'快进'};
+const REC=/[?&]rec\b/.test(location.search);if(REC){document.documentElement.classList.add('rec');document.documentElement.dataset.theme='light'}
+if(/[?&]embed\b/.test(location.search))document.documentElement.classList.add('embed');
+let AU=null,IDX=[],cache={},R=null,ri=0,pi=0,si=0,V=[],playing=false,timer=null,voices=[],ghostOrder=null;
+const slug=t=>t.split('.')[0].replace(/\s+/g,'').toLowerCase();
+async function boot(){
+ try{IDX=await (await fetch('data/index.json',{cache:'no-store'})).json()}catch(e){$('main').innerHTML='<p class="empty">目录读不到。</p>';return}
+ $('rsel').innerHTML=IDX.map((r,k)=>`<option value="${k}">${String(r.n).padStart(2,'0')} ${esc(r.title)}${r.ready<r.problems.length?'（制作中）':''}</option>`).join('');
+ $('rsel').addEventListener('change',()=>openR(+$('rsel').value,0,true));
+ window.addEventListener('hashchange',fromHash);fromHash();
+}
+function fromHash(){const m=location.hash.match(/^#r(\d+)(?:-(\w+))?$/);
+ if(!m){openR(IDX.findIndex(r=>r.ready)||0,0,false);return}
+ const k=IDX.findIndex(r=>r.n===+m[1]);if(k<0){openR(0,0,false);return}
+ openR(k,m[2]?Math.max(0,IDX[k].problems.findIndex(p=>slug(p.title)===m[2])):0,false)}
+async function openR(k,p,user){stop();ri=k;$('rsel').value=k;const r=IDX[k];
+ $('probs').innerHTML=r.problems.map((x,j)=>`<button data-k="${j}">${esc(x.title)}${x.mine?' ·你':''}</button>`).join('');
+ $('probs').onclick=e=>{const b=e.target.closest('button');if(b)openP(+b.dataset.k,true)};
+ if(!cache[r.n]&&r.ready){try{cache[r.n]=await (await fetch(`data/r${String(r.n).padStart(2,'0')}.json`,{cache:'no-store'})).json()}catch(e){cache[r.n]=null}}
+ R=cache[r.n]||null;
+ AU=null;try{const nn=String(r.n).padStart(2,'0');const ix=await (await fetch(`audio/r${nn}.json`,{cache:'no-store'})).json();
+  const el=new Audio();el.preservesPitch=true;const au={ix,el,ready:false};AU=au;
+  /* 整段先下成 blob 再播：不依赖服务器支持 Range，跳到任意一句都准 */
+  fetch(`audio/r${nn}.mp3`).then(x=>x.blob()).then(bl=>{el.src=URL.createObjectURL(bl);el.addEventListener('loadedmetadata',()=>au.ready=true,{once:true});el.load()}).catch(()=>{})}catch(e){AU=null}
+ [...$('probs').children].forEach((b,j)=>b.disabled=!(R&&R.problems.some(q=>q.title===r.problems[j].title)));
+ openP(p,user)}
+function prob(){const t=IDX[ri].problems[pi].title;return R&&R.problems.find(q=>q.title===t)}
+function openP(k,user){stop();pi=k;si=0;const P=prob(),meta=IDX[ri].problems[pi];
+ [...$('probs').children].forEach((b,j)=>b.setAttribute('aria-current',j===pi));
+ $('probs').children[pi]?.scrollIntoView({block:'nearest',inline:'nearest'});
+ $('stmt').innerHTML=`<b>${esc(meta.title)}</b>　${esc(meta.statement)}`;
+ if(user)try{history.replaceState(null,'',`#r${String(IDX[ri].n).padStart(2,'0')}-${slug(meta.title)}`)}catch(e){}
+ if(!P){$('viz').innerHTML='<p class="empty">这一题的动画还在做。</p>';$('code').innerHTML='';$('cap').textContent='';$('tag').textContent='';$('tl').innerHTML='';$('pos').textContent='';V=[];return}
+ const st=P.steps;
+ V=[{kind:'hook',pos:'hook',post:st[0]?.post,line:null,cap:P.hook+(P.input?`　输入：${P.input}`:''),tag:'hook'}]
+  .concat(st.map((s,i)=>({kind:'step',pos:'s'+i,post:s.post,line:s.line,cap:s.cap,tag:s.cap?s.tag||'norm':'ff',ret:s.ret,skipped:s.skipped})))
+  .concat(P.trap?[{kind:'trap',pos:'trap',post:P.trap.post||st.at(-1)?.post,cap:P.trap.cap,tag:'trap',trap:P.trap}]:[])
+  .concat([{kind:'sum',pos:'sum',post:st.at(-1)?.post,cap:P.summary+(P.result?`　（这组输入的答案：${P.result}）`:''),tag:'key'}]);
+ ghostOrder=null;draw()}
+// ---------- 内存视图 ----------
+function pick(P,post){const v=post.vars;if(P.main&&v[P.main])return P.main;
+ const pr=['trie','grid','arr','tnode','lnode','str','deque','dict','set'];for(const t of pr)for(const k in v)if(v[k].t===t&&!(P.hide||[]).includes(k))return k;return null}
+function ptrsFor(P,post,arr,len){const out={};const pm=P.pointers||{};
+ for(const [k,tgt] of Object.entries(pm)){if(tgt!==arr)continue;const x=post.vars[k];if(x&&x.t==='num'&&Number.isInteger(x.v)&&x.v>=-1&&x.v<=len)(out[x.v]=out[x.v]||[]).push(k)}return out}
+function zonesFor(post,arr){return (post.zones||[]).filter(z=>z.arr===arr)}
+function arrHTML(P,name,x,post,prev,small){const items=x.t==='str'?[...x.v]:x.v;const len=items.length;
+ const ptr=ptrsFor(P,post,name,len);const zs=zonesFor(post,name);const pv=prev&&prev.vars[name];const pitems=pv?(pv.t==='str'?[...pv.v]:pv.v):null;
+ const extra=ptr[len]?1:0;const cells=[];
+ for(let i=0;i<len+extra;i++){const c=[];if(i>=len)c.push('past');
+  for(const z of zs)if(i>=z.from&&i<=z.to)c.push(z.kind);
+  if(ptr[i])c.push('hot');
+  const val=i<len?items[i]:'';const sv=val&&typeof val==='object'?val.v:val;
+  if(pitems&&i<len&&JSON.stringify(pitems[i])!==JSON.stringify(items[i]))c.push('chg');
+  cells.push({c:c.join(' '),v:sv===null?'·':sv})}
+ const lab=cells.map((_,i)=>`<div class="plab">${esc((ptr[i]||[]).join(' '))}</div>`).join('');
+ const hasPtr=Object.keys(ptr).length>0;
+ return `<div class="blk${small?' sm':''}"><span class="nm">${esc(name)}${x.n>x.v.length?`（前 ${x.v.length} 个，共 ${x.n}）`:''}${x.t==='deque'?' · 队列':''}</span><div class="scroll">${hasPtr?`<div class="row">${lab}</div>`:''}<div class="row">${cells.map(c=>`<div class="cell ${c.c}">${esc(c.v)}</div>`).join('')}</div>${small?'':`<div class="row">${cells.map((_,i)=>`<div class="idx">${i}</div>`).join('')}</div>`}</div></div>`}
+function gridHTML(P,name,x,post,prev){const pm=P.pointers||{};let r=null,c=null;
+ for(const [k,t] of Object.entries(pm)){const v=post.vars[k];if(!v||v.t!=='num')continue;if(t===name+':r')r=v.v;if(t===name+':c')c=v.v}
+ const pv=prev&&prev.vars[name]&&prev.vars[name].t==='grid'?prev.vars[name].v:null;const cols=Math.max(...x.v.map(rr=>rr.length),1);
+ return `<div class="blk"><span class="nm">${esc(name)}</span><div class="scroll"><div class="grid" style="grid-template-columns:repeat(${cols},auto)">${x.v.map((rr,i)=>rr.map((v,j)=>{const cl=[];if(i===r&&j===c)cl.push('hot');else if(i===r&&c===null||j===c&&r===null)cl.push('win');if(pv&&pv[i]&&JSON.stringify(pv[i][j])!==JSON.stringify(v))cl.push('chg');return `<div class="cell ${cl.join(' ')}">${esc(v===null?'·':v)}</div>`}).join('')).join('')}</div></div></div>`}
+function nodeLabels(post,kind){const m={};for(const [k,v] of Object.entries(post.vars))if(v.t===kind)(m[v.id]=m[v.id]||[]).push(k);return m}
+function listHTML(P,post,prev,mainName){const H=post.heap,lab=nodeLabels(post,'lnode');const ids=Object.keys(H).map(Number).filter(i=>!('l' in H[i]||'r' in H[i]));
+ if(!ids.length)return '';const pointed=new Set(ids.map(i=>H[i].n).filter(Boolean));
+ let heads=ids.filter(i=>!pointed.has(i));if(!heads.length)heads=[ids[0]];
+ const mainId=post.vars[mainName]?.t==='lnode'?post.vars[mainName].id:null;
+ heads.sort((a,b)=>(b===mainId)-(a===mainId));
+ const out=[];const drawn=new Set();
+ for(const h of heads.slice(0,4)){const seq=[];let c=h,cyc=null;const seen=new Set();
+  while(c&&H[c]&&seq.length<16){if(seen.has(c)){cyc=c;break}seen.add(c);seq.push(c);c=H[c].n}
+  const cells=seq.map(i=>{drawn.add(i);const cl=lab[i]?'hot':'';const pv=prev&&prev.heap[i];const ch=pv&&pv.v!==H[i].v?' chg':'';return {i,cl:cl+ch,v:H[i].v,l:(lab[i]||[]).join(' ')}});
+  out.push(`<div class="scroll"><div class="row">${cells.map((c,k)=>`<div class="plab">${esc(c.l)}</div>${k<cells.length-1?'<span class="arrow" style="visibility:hidden">→</span>':''}`).join('')}</div><div class="row">${cells.map((c,k)=>`<div class="cell ${c.cl}">${esc(c.v)}</div>${k<cells.length-1?'<span class="arrow">→</span>':''}`).join('')}${cyc?`<span class="arrow">↺ 回到 ${esc(H[cyc].v)}</span>`:'<span class="arrow">→ 空</span>'}</div></div>`)}
+ const gone=ghostOrder?ghostOrder.filter(i=>!(i in H)):[];
+ return `<div class="blk"><span class="nm">链表</span>${out.join('')}${gone.length?`<div class="scroll"><div class="row">${gone.map(i=>`<div class="cell ghost">${esc(ghostVals[i])}</div>`).join('')}</div></div><span class="nm">↑ 已经摘掉的节点</span>`:''}</div>`}
+let ghostVals={};
+function treeHTML(P,post,prev){const H=post.heap;const lab=nodeLabels(post,'tnode');
+ const ids=Object.keys(H).map(Number).filter(i=>'l' in H[i]||'r' in H[i]||'c' in H[i]||!('n' in H[i]));if(!ids.length)return '';
+ const kid=i=>[].concat(H[i].c||[H[i].l,H[i].r]);
+ const child=new Set();ids.forEach(i=>kid(i).forEach(c=>c&&child.add(c)));
+ let roots=ids.filter(i=>!child.has(i));const size=i=>{let n=0;const st=[i],s=new Set();while(st.length){const x=st.pop();if(!x||s.has(x)||!H[x])continue;s.add(x);n++;kid(x).forEach(c=>st.push(c))}return n};
+ roots.sort((a,b)=>size(b)-size(a));
+ const svgs=[];
+ for(const root of roots.slice(0,3)){if(size(root)<1)continue;
+  const pos={};let col=0;const nary=!!H[root].c;
+  const walk=(i,d,s)=>{if(!i||!H[i]||s.has(i)||d>9)return;s.add(i);
+   if(nary){const ch=H[i].c||[];if(!ch.length){pos[i]={x:col++,y:d}}else{ch.forEach(c=>walk(c,d+1,s));const xs=ch.filter(c=>pos[c]).map(c=>pos[c].x);pos[i]={x:xs.length?(Math.min(...xs)+Math.max(...xs))/2:col++,y:d}}}
+   else{walk(H[i].l,d+1,s);pos[i]={x:col++,y:d};walk(H[i].r,d+1,s)}};
+  walk(root,0,new Set());const N=Object.keys(pos);if(!N.length)continue;
+  const dx=48,dy=62,W=Math.max(...N.map(i=>pos[i].x))*dx+60,Hh=Math.max(...N.map(i=>pos[i].y))*dy+64;
+  let e='',n='';
+  for(const i of N){const p=pos[i];for(const c of kid(+i))if(c&&pos[c])e+=`<line x1="${p.x*dx+30}" y1="${p.y*dy+34}" x2="${pos[c].x*dx+30}" y2="${pos[c].y*dy+34}" stroke="var(--line)" stroke-width="2"/>`}
+  for(const i of N){const p=pos[i],hot=lab[i],pv=prev&&prev.heap[i]&&prev.heap[i].v!==H[i].v;
+   n+=`<g><circle cx="${p.x*dx+30}" cy="${p.y*dy+34}" r="19" fill="${hot?'var(--accbg)':'var(--bg)'}" stroke="${hot?'var(--acc)':'var(--line)'}" stroke-width="${hot?3:1.5}"/><text x="${p.x*dx+30}" y="${p.y*dy+39}" text-anchor="middle" fill="var(--ink)">${esc(String(H[i].v).slice(0,4))}</text>${hot?`<text x="${p.x*dx+30}" y="${p.y*dy+10}" text-anchor="middle" fill="var(--acc)" style="font-size:11px">${esc(hot.join(' ').slice(0,14))}</text>`:''}${pv?`<circle cx="${p.x*dx+30}" cy="${p.y*dy+34}" r="23" fill="none" stroke="var(--acc)" stroke-width="1.5" stroke-dasharray="3 3"/>`:''}</g>`}
+  svgs.push(`<svg class="tree" viewBox="0 0 ${W} ${Hh}" width="${W}" role="img" aria-label="二叉树">${e}${n}</svg>`)}
+ return svgs.length?`<div class="blk"><span class="nm">树</span><div class="scroll">${svgs.join('')}</div></div>`:''}
+function trieHTML(post,name,x){const N=x.nodes;const lab={};for(const [k,v] of Object.entries(post.vars))if(v.t==='tptr')(lab[v.id]=lab[v.id]||[]).push(k);
+ const pos={};let col=0;const walk=(i,d,s)=>{if(!N[i]||s.has(i)||d>12)return;s.add(i);const ks=N[i].k;if(!ks.length){pos[i]={x:col++,y:d};return}ks.forEach(([,c])=>walk(c,d+1,s));const xs=ks.map(([,c])=>pos[c]).filter(Boolean).map(p=>p.x);pos[i]={x:xs.length?(Math.min(...xs)+Math.max(...xs))/2:col++,y:d}};
+ walk(x.root,0,new Set());const ids=Object.keys(pos);if(!ids.length)return '';
+ const dx=40,dy=56,W=Math.max(...ids.map(i=>pos[i].x))*dx+56,H=Math.max(...ids.map(i=>pos[i].y))*dy+56;let e='',n='';
+ for(const i of ids)for(const [c,k] of N[i].k)if(pos[k]){const a=pos[i],b=pos[k];e+=`<line x1="${a.x*dx+28}" y1="${a.y*dy+30}" x2="${b.x*dx+28}" y2="${b.y*dy+30}" stroke="var(--line)" stroke-width="2"/><text x="${(a.x+b.x)/2*dx+34}" y="${(a.y+b.y)/2*dy+34}" fill="var(--ink)" style="font-size:13px">${esc(c)}</text>`}
+ for(const i of ids){const p=pos[i],hot=lab[i];n+=`<circle cx="${p.x*dx+28}" cy="${p.y*dy+30}" r="11" fill="${hot?'var(--accbg)':N[i].e?'var(--keep)':'var(--bg)'}" stroke="${hot?'var(--acc)':'var(--line)'}" stroke-width="${hot?3:1.5}"/>${N[i].e?`<circle cx="${p.x*dx+28}" cy="${p.y*dy+30}" r="15" fill="none" stroke="var(--keep)" stroke-width="1.5"/>`:''}${hot?`<text x="${p.x*dx+28}" y="${p.y*dy+12}" text-anchor="middle" fill="var(--acc)" style="font-size:11px">${esc(hot.join(' '))}</text>`:''}`}
+ return `<div class="blk"><span class="nm">${esc(name)} · 前缀树（实心双圈是单词结尾）</span><div class="scroll"><svg class="tree" viewBox="0 0 ${W} ${H}" width="${W}" role="img" aria-label="前缀树">${e}${n}</svg></div></div>`}
+function kvHTML(name,x){if(x.t==='set')return `<div class="blk sm"><span class="nm">${esc(name)} · 集合（${x.n}）</span><div class="chips">${x.v.length?x.v.map(v=>`<span class="chip"><b>${esc(v)}</b></span>`).join(''):'<span class="chip">空</span>'}</div></div>`;
+ return `<div class="blk sm"><span class="nm">${esc(name)} · 哈希表（${x.n}）</span><div class="chips">${x.v.length?x.v.map(([k,v])=>`<span class="chip">${esc(k)} → <b>${esc(v)}</b></span>`).join(''):'<span class="chip">空</span>'}</div></div>`}
+function viz(P,s,prev){const post=s.post;if(!post)return '<p class="empty">（没有可画的状态）</p>';
+ const v=post.vars,hide=new Set(P.hide||[]),main=pick(P,post);const parts=[],used=new Set();
+ if(post.stack&&post.stack.length>1)parts.push(`<div class="stack">${post.stack.slice(-6).map(x=>`<span>${esc(x)}</span>`).join('<span style="border:0">→</span>')}</div>`);
+ const hasTree=Object.values(post.heap||{}).some(n=>'l' in n||'r' in n||'c' in n)||Object.values(v).some(x=>x.t==='tnode');
+ const hasList=Object.values(v).some(x=>x.t==='lnode')||Object.values(post.heap||{}).some(n=>'n' in n&&!('l' in n));
+ const order=[];if(main)order.push(main);for(const k in v)if(k!==main)order.push(k);
+ let drewTree=false,drewList=false;
+ for(const k of order){if(hide.has(k))continue;const x=v[k];
+  if(x.t==='arr'||x.t==='deque'||x.t==='tuple'||(x.t==='str'&&(k===main||Object.values(P.pointers||{}).includes(k)))){if(x.t==='tuple'&&x.v.length<=2&&k!==main)continue;parts.push(arrHTML(P,k,x,post,prev,k!==main));used.add(k)}
+  else if(x.t==='grid'){parts.push(gridHTML(P,k,x,post,prev));used.add(k)}
+  else if(x.t==='trie'){parts.push(trieHTML(post,k,x));used.add(k)}
+  else if(x.t==='tnode'&&!drewTree){parts.push(treeHTML(P,post,prev));drewTree=true}
+  else if(x.t==='lnode'&&!drewList){parts.push(listHTML(P,post,prev,main));drewList=true}}
+ if(hasTree&&!drewTree)parts.push(treeHTML(P,post,prev));
+ if(hasList&&!drewList&&!hasTree)parts.push(listHTML(P,post,prev,main));
+ for(const k of order){if(hide.has(k))continue;const x=v[k];if(x.t==='dict'||x.t==='set')parts.push(kvHTML(k,x))}
+ const sc=order.filter(k=>!hide.has(k)&&!used.has(k)&&['num','str','tuple','obj','text'].includes(v[k].t)&&!(v[k].t==='num'&&Object.keys(P.pointers||{}).includes(k)&&false));
+ const chips=sc.map(k=>{const x=v[k];const val=x.t==='tuple'?'('+x.v.join(', ')+')':x.v;return `<span class="chip">${esc(k)} = <b>${esc(val===null?'None':val)}</b></span>`});
+ if(s.ret!==undefined)chips.push(`<span class="chip ret">返回 <b>${esc(s.ret)}</b></span>`);
+ if(chips.length)parts.push(`<div class="chips">${chips.join('')}</div>`);
+ return parts.join('')}
+function draw(){const P=prob();if(!P||!V.length)return;const s=V[si];
+ if(!ghostOrder){ghostOrder=[];ghostVals={};const mainV=V[1]?.post;if(mainV&&Object.values(mainV.vars).some(x=>x.t==='lnode')){const H=mainV.heap;for(const k in H){if(!('l' in H[k]||'r' in H[k])){ghostOrder.push(+k);ghostVals[k]=H[k].v}}}}
+ const prev=si>0?V[si-1].post:null;
+ $('viz').innerHTML=viz(P,s,s.kind==='step'?prev:null);
+ const isT=s.kind==='trap';const code=isT?s.trap.code:P.code;const on=isT?s.trap.lines:[].concat(s.line??[]);
+ $('code').innerHTML=code.map((c,k)=>`<span class="cl ${on.includes(k+1)?(isT?'onbad':'on'):''}"><span class="ln">${k+1}</span>${esc(c)}</span>`).join('');
+ $('ct').innerHTML=(isT?'代码 · <span style="color:var(--bad)">写错的版本</span>':'代码')+(P.mine?' <span class="mine">你自己的写法</span>':'');
+ $('vt').innerHTML=isT?`内存 · <span style="color:var(--bad)">${s.trap.error?'报错：'+esc(s.trap.error):'错误版跑出来 '+esc(s.trap.result)+'，正确应该是 '+esc(s.trap.right)}</span>`:(s.kind==='hook'?'内存 · 开始之前':s.kind==='sum'?'内存 · 跑完':'内存'+(s.skipped>0?` · 快进了 ${s.skipped} 步`:''));
+ $('tag').className='tag t-'+s.tag;$('tag').textContent=TAGS[s.tag];
+ $('cap').className='captxt'+(s.tag==='ff'?' ff':'');$('cap').textContent=s.cap||`执行第 ${s.line} 行`;
+ $('tl').innerHTML=V.map((x,k)=>`<button data-k="${k}" class="${x.tag==='key'?'k n':x.tag==='trap'?'t n':x.tag==='ff'?'':'n'} ${k===si?'cur':''}" aria-label="第 ${k+1} 步"></button>`).join('');
+ $('pos').textContent=`${si+1} / ${V.length}`;if(REC)recScroll()}
+function recScroll(){const pre=$('code'),on=pre.querySelector('.on,.onbad');if(!on){pre.scrollTop=0;return}
+ const y=on.getBoundingClientRect().top-pre.getBoundingClientRect().top+pre.scrollTop;pre.scrollTop=Math.max(0,y-pre.clientHeight/2+on.offsetHeight/2)
+ /* 数组超宽：把指针/刚改的格子滚进画面（视频里没法手动拖） */
+ /* 一行放不下：先整体缩格子（不小于 24px），还放不下再滚 */
+ for(const sc of $('viz').querySelectorAll('.scroll')){if(sc.scrollWidth<=sc.clientWidth+4)continue;const c0=sc.querySelector('.cell');if(!c0)continue;
+  const w=Math.floor(c0.offsetWidth*(sc.clientWidth-8)/sc.scrollWidth)-1;const ww=Math.max(24,w);
+  sc.querySelectorAll('.cell,.plab,.idx').forEach(e=>e.style.setProperty('--w',ww+'px'));sc.querySelectorAll('.cell').forEach(e=>e.style.fontSize=Math.max(11,Math.round(ww*.42))+'px')}
+ const scs=[...$('viz').querySelectorAll('.scroll')];window.__sl=window.__sl||[];
+ scs.forEach((sc,j)=>{if(sc.scrollWidth<=sc.clientWidth+4){__sl[j]=0;return}sc.scrollLeft=__sl[j]||0;const c=sc.querySelector('.cell.chg,.cell.hot,.cell.win');
+  if(c){const L=c.getBoundingClientRect().left-sc.getBoundingClientRect().left,R=L+c.offsetWidth;
+   if(L<0||R>sc.clientWidth)sc.scrollLeft=Math.max(0,sc.scrollLeft+L-sc.clientWidth/2)}__sl[j]=sc.scrollLeft})}
+$('tl').addEventListener('click',e=>{const b=e.target.closest('button');if(b){stop();si=+b.dataset.k;draw()}});
+function go(d){si=Math.max(0,Math.min(V.length-1,si+d));draw()}
+function pickVoice(){try{voices=speechSynthesis.getVoices().filter(v=>/zh/i.test(v.lang))}catch(e){voices=[]}}
+try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+const sleep=ms=>new Promise(r=>timer=setTimeout(r,ms));
+function clip(s){const P=prob();return AU&&AU.ready&&P&&AU.ix.clips[P.title]&&AU.ix.clips[P.title][s.pos]}
+function playClip(c,base){return new Promise(res=>{const el=AU.el;let done=false;const fin=()=>{if(done)return;done=true;el.pause();el.removeEventListener('timeupdate',tu);clearTimeout(timer);res()};
+ const tu=()=>{if(el.currentTime>=c[0]+c[1]-0.02||!playing)fin()};
+ el.playbackRate=base;el.currentTime=c[0];el.addEventListener('timeupdate',tu);
+ el.play().catch(fin);timer=setTimeout(fin,(c[1]/base+1.5)*1000)})}
+function speak(s){const base=+$('spd').value;
+ if(s.tag==='ff'||!s.cap)return sleep(520/base);
+ const c=$('voice').checked&&clip(s);if(c)return playClip(c,base);
+ return new Promise(res=>{
+  if(!$('voice').checked||!('speechSynthesis' in window)){timer=setTimeout(res,Math.max(2200,s.cap.length*220)/base);return}
+  const u=new SpeechSynthesisUtterance(s.cap);u.lang='zh-CN';if(voices.length)u.voice=voices.find(v=>/CN/i.test(v.lang))||voices[0];
+  const hi=s.tag==='key'||s.tag==='trap';
+  u.rate=base*(hi?0.86:s.tag==='hook'?0.92:1.03);u.pitch=hi?1.12:s.tag==='hook'?0.9:1;u.volume=hi?1:s.tag==='hook'?0.75:0.82;
+  u.onend=res;u.onerror=res;timer=setTimeout(()=>{try{speechSynthesis.speak(u)}catch(e){res()}},hi?420:120)})}
+async function loop(){while(playing){await speak(V[si]);if(!playing)break;if(V[si].tag!=='ff')await sleep(450);if(!playing)break;
+ if(si<V.length-1)go(1);else{const r=IDX[ri];if(pi<r.problems.length-1&&R&&R.problems.some(q=>q.title===r.problems[pi+1].title)){openP(pi+1,true);playing=true;$('play').textContent='⏸ 暂停'}else{stop();break}}}}
+function stop(){playing=false;clearTimeout(timer);try{speechSynthesis.cancel()}catch(e){}try{AU&&AU.el.pause()}catch(e){}$('play').textContent='▶ 播放'}
+$('play').addEventListener('click',()=>{if(playing){stop();return}if(!V.length)return;playing=true;$('play').textContent='⏸ 暂停';loop()});
+$('prev').addEventListener('click',()=>{stop();go(-1)});
+$('next').addEventListener('click',()=>{stop();go(1)});
+$('skip').addEventListener('click',()=>{stop();let k=si+1;while(k<V.length-1&&V[k].tag==='ff')k++;si=Math.min(k,V.length-1);draw()});
+document.addEventListener('keydown',e=>{if(e.target.closest('select'))return;if(e.key==='ArrowRight'){stop();go(1)}else if(e.key==='ArrowLeft'){stop();go(-1)}else if(e.key===' '){e.preventDefault();$('play').click()}});
+const BOOT=boot();
+/* 录制脚本用：打开某段某题、列出每一帧、跳到第 i 帧 */
+window.__rec={ready:BOOT,
+ async open(n,t){window.__sl=[];const k=IDX.findIndex(r=>r.n===n);await openR(k,Math.max(0,IDX[k].problems.findIndex(p=>p.title===t)),false);stop()},
+ frames:()=>V.map(x=>({pos:x.pos,tag:x.tag,cap:x.cap||''})),
+ show(i){stop();si=i;draw()},
+ overflow(){const v=$('viz');return v.scrollHeight>v.clientHeight+4||[...v.querySelectorAll('.scroll')].some(e=>e.scrollWidth>e.clientWidth+4)}};
+}
+</script>
+</body>
+</html>
