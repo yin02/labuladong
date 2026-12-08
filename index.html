@@ -65,6 +65,7 @@ pre{margin:0;overflow-x:auto;font:13.5px/1.75 "Geist Mono",monospace}
 .cl.on{background:var(--accbg);border-left-color:var(--acc)}
 .cl.onbad{background:var(--badbg);border-left-color:var(--bad)}
 .ln{color:var(--mute);display:inline-block;width:2.2em;user-select:none}
+.hk{color:light-dark(#a626a4,#d48ae8)}.hs{color:light-dark(#3f7d1f,#98c379)}.hn{color:light-dark(#b35c00,#e5a36b)}.hc{color:var(--mute);font-style:italic}.hf{color:light-dark(#2f5fd0,#7fb0ff)}.hb{color:light-dark(#0e7c86,#56c2c9)}
 .mine{font-size:12px;color:var(--acc)}
 .cap{display:flex;gap:12px;align-items:flex-start;margin-top:16px;min-height:84px}
 .tag{flex:none;font-size:13px;padding:3px 10px;border-radius:8px;font-weight:500}
@@ -145,6 +146,14 @@ const REC=/[?&]rec\b/.test(location.search);if(REC){document.documentElement.cla
 const EMBED=/[?&]embed\b/.test(location.search);if(EMBED)document.documentElement.classList.add('embed');
 let LC={},AU=null,IDX=[],cache={},R=null,ri=0,pi=0,si=0,V=[],playing=false,timer=null,voices=[],ghostOrder=null;
 const slug=t=>t.split('.')[0].replace(/\s+/g,'').toLowerCase();
+/* Python 语法高亮（逐行；录制模式不用，视频画面保持不变） */
+const KW=new Set('def class return if elif else for while in not and or is None True False break continue pass lambda import from as with yield try except finally raise global nonlocal del assert'.split(' '));
+const BI=new Set('self len range min max sum abs sorted list dict set tuple int str float bool print enumerate zip map filter reversed any all ord chr isinstance heapq deque defaultdict Counter OrderedDict bisect math inf collections functools cache lru_cache divmod pow iter next object super type hash id round'.split(' '));
+function hl(c){if(REC)return esc(c);let o='',last=0,prev='';const re=/(#.*$)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)\b/g;let m;
+ while((m=re.exec(c))){o+=esc(c.slice(last,m.index));const t=m[0];let k='';
+  if(m[1])k='hc';else if(m[2])k='hs';else if(m[3])k='hn';else if(KW.has(t))k='hk';else if(prev==='def'||prev==='class')k='hf';else if(BI.has(t))k='hb';
+  o+=k?`<span class="${k}">${esc(t)}</span>`:esc(t);if(m[4])prev=t;last=m.index+t.length}
+ return o+esc(c.slice(last))}
 async function boot(){
  try{IDX=await (await fetch('data/index.json',{cache:'no-store'})).json()}catch(e){$('main').innerHTML='<p class="empty">目录读不到。</p>';return}
  try{LC=await (await fetch('data/slugs.json',{cache:'no-store'})).json()}catch(e){LC={}}
@@ -272,7 +281,7 @@ function draw(){const P=prob();if(!P||!V.length)return;const s=V[si];
  const prev=si>0?V[si-1].post:null;
  $('viz').innerHTML=viz(P,s,s.kind==='step'?prev:null);
  const isT=s.kind==='trap';const code=isT?s.trap.code:P.code;const on=isT?s.trap.lines:[].concat(s.line??[]);
- $('code').innerHTML=code.map((c,k)=>`<span class="cl ${on.includes(k+1)?(isT?'onbad':'on'):''}"><span class="ln">${k+1}</span>${esc(c)}</span>`).join('');
+ $('code').innerHTML=code.map((c,k)=>`<span class="cl ${on.includes(k+1)?(isT?'onbad':'on'):''}"><span class="ln">${k+1}</span>${hl(c)}</span>`).join('');
  $('ct').innerHTML=(isT?'代码 · <span style="color:var(--bad)">写错的版本</span>':'代码')+(P.mine?' <span class="mine">你自己的写法</span>':'');
  $('vt').innerHTML=isT?`内存 · <span style="color:var(--bad)">${s.trap.error?'报错：'+esc(s.trap.error):'错误版跑出来 '+esc(s.trap.result)+'，正确应该是 '+esc(s.trap.right)}</span>`:(s.kind==='hook'?'内存 · 开始之前':s.kind==='sum'?'内存 · 跑完':'内存'+(s.skipped>0?` · 快进了 ${s.skipped} 步`:''));
  $('tag').className='tag t-'+s.tag;$('tag').textContent=TAGS[s.tag];
