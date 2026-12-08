@@ -146,10 +146,10 @@ const REC=/[?&]rec\b/.test(location.search);if(REC){document.documentElement.cla
 const EMBED=/[?&]embed\b/.test(location.search);if(EMBED)document.documentElement.classList.add('embed');
 let LC={},AU=null,IDX=[],cache={},R=null,ri=0,pi=0,si=0,V=[],playing=false,timer=null,voices=[],ghostOrder=null;
 const slug=t=>t.split('.')[0].replace(/\s+/g,'').toLowerCase();
-/* Python 语法高亮（逐行；录制模式不用，视频画面保持不变） */
+/* Python 语法高亮（逐行；网页和录视频都用） */
 const KW=new Set('def class return if elif else for while in not and or is None True False break continue pass lambda import from as with yield try except finally raise global nonlocal del assert'.split(' '));
 const BI=new Set('self len range min max sum abs sorted list dict set tuple int str float bool print enumerate zip map filter reversed any all ord chr isinstance heapq deque defaultdict Counter OrderedDict bisect math inf collections functools cache lru_cache divmod pow iter next object super type hash id round'.split(' '));
-function hl(c){if(REC)return esc(c);let o='',last=0,prev='';const re=/(#.*$)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)\b/g;let m;
+function hl(c){let o='',last=0,prev='';const re=/(#.*$)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)|\b(\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)\b/g;let m;
  while((m=re.exec(c))){o+=esc(c.slice(last,m.index));const t=m[0];let k='';
   if(m[1])k='hc';else if(m[2])k='hs';else if(m[3])k='hn';else if(KW.has(t))k='hk';else if(prev==='def'||prev==='class')k='hf';else if(BI.has(t))k='hb';
   o+=k?`<span class="${k}">${esc(t)}</span>`:esc(t);if(m[4])prev=t;last=m.index+t.length}
