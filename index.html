@@ -25,6 +25,7 @@ select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(
 .probs button[aria-current=true]{border-color:var(--ink);background:var(--ink);color:var(--keepink)}
 .probs button:disabled{opacity:.45;cursor:default}
 .stmt{margin:14px 0 0;font-size:15px;color:var(--mute)}.stmt b{color:var(--ink);font-weight:500}
+.stmt .lc{margin-left:8px;font-size:13px;color:var(--ink);border:1px solid currentColor;border-radius:6px;padding:1px 7px;text-decoration:none;white-space:nowrap;opacity:.75}.stmt .lc:hover{opacity:1}
 .stage{display:grid;gap:16px;margin-top:14px}
 @media(min-width:900px){.stage{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;overflow:hidden}
@@ -142,10 +143,11 @@ const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const TAGS={hook:'悬念',norm:'讲解',key:'重点',trap:'易错',ff:'快进'};
 const REC=/[?&]rec\b/.test(location.search);if(REC){document.documentElement.classList.add('rec');document.documentElement.dataset.theme='light'}
 const EMBED=/[?&]embed\b/.test(location.search);if(EMBED)document.documentElement.classList.add('embed');
-let AU=null,IDX=[],cache={},R=null,ri=0,pi=0,si=0,V=[],playing=false,timer=null,voices=[],ghostOrder=null;
+let LC={},AU=null,IDX=[],cache={},R=null,ri=0,pi=0,si=0,V=[],playing=false,timer=null,voices=[],ghostOrder=null;
 const slug=t=>t.split('.')[0].replace(/\s+/g,'').toLowerCase();
 async function boot(){
  try{IDX=await (await fetch('data/index.json',{cache:'no-store'})).json()}catch(e){$('main').innerHTML='<p class="empty">目录读不到。</p>';return}
+ try{LC=await (await fetch('data/slugs.json',{cache:'no-store'})).json()}catch(e){LC={}}
  $('rsel').innerHTML=IDX.map((r,k)=>`<option value="${k}">${String(r.n).padStart(2,'0')} ${esc(r.title)}${r.ready<r.problems.length?'（制作中）':''}</option>`).join('');
  $('rsel').addEventListener('change',()=>openR(+$('rsel').value,0,true));
  window.addEventListener('hashchange',fromHash);fromHash();
@@ -169,7 +171,8 @@ function prob(){const t=IDX[ri].problems[pi].title;return R&&R.problems.find(q=>
 function openP(k,user){stop();pi=k;si=0;const P=prob(),meta=IDX[ri].problems[pi];
  [...$('probs').children].forEach((b,j)=>b.setAttribute('aria-current',j===pi));
  $('probs').children[pi]?.scrollIntoView({block:'nearest',inline:'nearest'});
- $('stmt').innerHTML=`<b>${esc(meta.title)}</b>　${esc(meta.statement)}`;
+ const lc=!REC&&LC[meta.title]?`<a class="lc" href="https://leetcode.cn/problems/${encodeURIComponent(LC[meta.title])}/" target="_blank" rel="noopener" title="在力扣中文站打开这道题">力扣 ↗</a>`:'';
+ $('stmt').innerHTML=`<b>${esc(meta.title)}</b>${lc}　${esc(meta.statement)}`;
  if(user)try{history.replaceState(null,'',`#r${String(IDX[ri].n).padStart(2,'0')}-${slug(meta.title)}`)}catch(e){}
  if(!P){$('viz').innerHTML='<p class="empty">这一题的动画还在做。</p>';$('code').innerHTML='';$('cap').textContent='';$('tag').textContent='';$('tl').innerHTML='';$('pos').textContent='';V=[];return}
  const st=P.steps;
